@@ -1,20 +1,9 @@
 import type { Request, Response, NextFunction } from 'express';
-import type { DecodedIdToken } from 'firebase-admin/auth';
-import { adminAuth } from '../lib/firebase-admin.ts';
-import { getOrCreateUser } from '../db/users.ts';
-
-export interface DbUser {
-  id: number;
-  uid: string;
-  email: string;
-  displayName: string;
-  photoUrl: string;
-  role: string;
-}
+import { verifyAdminToken } from '../db/adminAuth.ts';
+import type { AdminUserPayload } from '../db/adminAuth.ts';
 
 export interface AuthRequest extends Request {
-  user?: DecodedIdToken;
-  dbUser?: DbUser;
+  adminUser?: AdminUserPayload;
 }
 
 export const requireAuth = async (
@@ -34,27 +23,17 @@ export const requireAuth = async (
     return;
   }
 
-  if (!adminAuth) {
-    res.status(503).json({
-      error: 'Authentication service is not configured. Set FIREBASE_PROJECT_ID in your deployment environment variables.',
-    });
-    return;
-  }
-
   try {
-    const decodedToken = await adminAuth.verifyIdToken(token);
-    req.user = decodedToken;
-    const dbUser = await getOrCreateUser(
-      decodedToken.uid,
-      decodedToken.email || '',
-      decodedToken.name || '',
-      decodedToken.picture || ''
-    );
-    req.dbUser = dbUser;
+    const adminUser = await verifyAdminToken(token);
+    if (!adminUser) {
+      res.status(401).json({ error: 'Unauthorized: Invalid or expired session token' });
+      return;
+    }
+    req.adminUser = adminUser;
     next();
   } catch (error) {
-    console.error('Error verifying Firebase ID token:', error);
-    res.status(401).json({ error: 'Unauthorized: Invalid or expired token' });
+    console.error('Error verifying admin session token:', error);
+    res.status(401).json({ error: 'Unauthorized: Invalid or expired session token' });
   }
 };
 
@@ -63,7 +42,7 @@ export const requireAdmin = (
   res: Response,
   next: NextFunction
 ) => {
-  if (!req.dbUser || req.dbUser.role !== 'admin') {
+  if (!req.adminUser || req.adminUser.role !== 'admin') {
     res.status(403).json({
       error: 'Forbidden: Administrator privileges are required to access this resource.',
     });

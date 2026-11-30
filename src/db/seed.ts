@@ -3,8 +3,6 @@ import path from 'path';
 import { connectMongo } from './index.ts';
 import {
   AchievementModel,
-  BlogCategoryModel,
-  BlogPostModel,
   ContactMessageModel,
   EducationModel,
   ExperienceModel,
@@ -112,7 +110,6 @@ async function runSeedIfNeeded(): Promise<void> {
       projects: 'Projects',
       about: 'About',
       experience: 'Journey',
-      blog: 'Notes',
       contact: 'Contact',
     },
     updatedAt: now,
@@ -271,91 +268,6 @@ async function runSeedIfNeeded(): Promise<void> {
     await EducationModel.create({ id, ...item, createdAt: now, updatedAt: now });
   }
 
-  const mlCatId = await getNextSequence('blog_categories');
-  await BlogCategoryModel.create({
-    id: mlCatId,
-    name: 'Machine Learning',
-    slug: 'machine-learning',
-    description: 'Supervised modeling, preprocessing, and evaluation metrics.',
-    createdAt: now,
-  });
-
-  const nlpCatId = await getNextSequence('blog_categories');
-  await BlogCategoryModel.create({
-    id: nlpCatId,
-    name: 'Natural Language Processing',
-    slug: 'natural-language-processing',
-    description: 'Text representation, semantic retrieval, and recommendation engines.',
-    createdAt: now,
-  });
-
-  const postSeed = [
-    {
-      title: 'Predicting Ad Platform Fit with Random Forest Classifiers',
-      slug: 'predicting-ad-platform-fit-random-forest',
-      excerpt:
-        'Lessons from building a supervised learning pipeline that maps product profiles and regional markets to high-performing advertising platforms.',
-      content: `## Framing Platform Selection as Supervised Classification
-
-Choosing the right advertising channel depends heavily on the interaction between **product category** and **geographic audience behavior**. Rather than relying on guesswork, modeling historical campaign outcomes with a Random Forest classifier provides interpretable, resilient predictions.
-
-### Pipeline Highlights
-
-1. **Structured Data Generation & Cleaning**: Normalizing categorical geography and product encodings with \`Pandas\` and \`NumPy\`.
-2. **Ensemble Training**: Tuning tree depth and feature splits in \`Scikit-learn\` to prevent overfitting on sparse regions.
-3. **Evaluation Discipline**: Measuring precision, recall, and cross-validated accuracy to validate model reliability before recommending a channel.`,
-      coverImageUrl: '',
-      categoryId: mlCatId,
-      tags: ['Python', 'Random Forest', 'Scikit-learn', 'Pandas'],
-      readingTimeMinutes: 4,
-      status: 'published',
-      publishedAt: new Date('2026-03-18T10:00:00Z'),
-    },
-    {
-      title: 'Designing Context-Aware Research Paper Recommendations with NLP',
-      slug: 'context-aware-research-paper-recommendations-nlp',
-      excerpt:
-        'How natural language preprocessing and similarity retrieval speed up academic literature discovery for students and researchers.',
-      content: `## Solving Literature Discovery Overload
-
-Finding relevant academic papers quickly is one of the biggest friction points during technical research. Keyword search alone misses papers that describe identical concepts with different terminology.
-
-### Combining NLP with Fast Retrieval
-
-By extracting semantic representations from abstracts and titles and ranking candidate papers against user search queries, an NLP recommendation system surfaces contextually aligned literature within milliseconds.
-
-### Interface Clarity Matters
-
-Even a strong retrieval model falls short without an approachable search and exploration interface that lets readers inspect relevance and pivot to related work effortlessly.`,
-      coverImageUrl: '',
-      categoryId: nlpCatId,
-      tags: ['NLP', 'Recommendation Systems', 'Python', 'Information Retrieval'],
-      readingTimeMinutes: 5,
-      status: 'published',
-      publishedAt: new Date('2026-02-10T11:30:00Z'),
-    },
-    {
-      title: 'Predicting E-Commerce Conversion Signals in Online Shopper Intent Radar',
-      slug: 'predicting-ecommerce-conversion-signals',
-      excerpt:
-        'Draft engineering notes on feature engineering browsing behavior for session-level purchase intent classification.',
-      content: `## From Raw Clickstreams to Conversion Intent
-
-Most online store sessions end without a purchase. Identifying subtle behavioral signals—page depth, dwell intervals, and bounce patterns—enables marketing teams to focus attention where conversion intent is genuinely forming.`,
-      coverImageUrl: '',
-      categoryId: mlCatId,
-      tags: ['Predictive Analytics', 'E-Commerce', 'Machine Learning'],
-      readingTimeMinutes: 3,
-      status: 'draft',
-      publishedAt: null,
-    },
-  ];
-
-  for (const item of postSeed) {
-    const id = await getNextSequence('blog_posts');
-    await BlogPostModel.create({ id, ...item, createdAt: now, updatedAt: now });
-  }
-
   const achievementSeed = [
     {
       title: 'Runners-Up — Code Quest Technical Event',
@@ -401,7 +313,7 @@ Most online store sessions end without a purchase. Identifying subtle behavioral
     email: 'harikrishnasanneboina666@gmail.com',
     subject: 'Welcome to your Midnight Editorial CMS (MongoDB)',
     message:
-      'Your portfolio has been initialized in MongoDB. Sign in to /admin anytime to add live project links, GitHub repositories, new certifications, blog posts, or sync your LeetCode & GitHub profiles.',
+      'Your portfolio has been initialized in MongoDB. Sign in to /admin anytime to add live project links, GitHub repositories, new certifications, resume updates, or sync your LeetCode & GitHub profiles.',
     isRead: false,
     createdAt: now,
   });

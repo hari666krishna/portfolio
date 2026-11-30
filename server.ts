@@ -9,9 +9,12 @@ import { z } from 'zod';
 import { requireAdmin, requireAuth } from './src/middleware/auth.ts';
 import type { AuthRequest } from './src/middleware/auth.ts';
 import {
+  claimInitialAdmin,
+  getAdminAuthStatus,
+  verifyAdminLogin,
+} from './src/db/adminAuth.ts';
+import {
   createAchievementAdmin,
-  createBlogCategoryAdmin,
-  createBlogPostAdmin,
   createCertificationAdmin,
   createContactMessage,
   createEducationAdmin,
@@ -20,27 +23,21 @@ import {
   createProjectAdmin,
   createSkillAdmin,
   deleteAchievementAdmin,
-  deleteBlogCategoryAdmin,
-  deleteBlogPostAdmin,
   deleteCertificationAdmin,
   deleteContactMessageAdmin,
   deleteEducationAdmin,
   deleteExperienceAdmin,
   deleteProjectAdmin,
   deleteSkillAdmin,
-  estimateReadingTime,
   getAdminOverview,
   getLatestPlatformSync,
   getMediaAssetById,
   getProfileAdmin,
-  getPublicBlogBySlug,
   getPublicPortfolio,
   getResumeAsset,
   getSettingsAdmin,
   isSafeUrl,
   listAchievementsAdmin,
-  listBlogCategoriesAdmin,
-  listBlogPostsAdmin,
   listCertificationsAdmin,
   listContactMessagesAdmin,
   listEducationAdmin,
@@ -51,7 +48,6 @@ import {
   savePlatformSyncSnapshot,
   slugify,
   updateAchievementAdmin,
-  updateBlogPostAdmin,
   updateCertificationAdmin,
   updateContactMessageReadAdmin,
   updateEducationAdmin,
@@ -133,7 +129,6 @@ const settingsSchema = z.object({
     projects: z.string().trim().min(1).max(30),
     about: z.string().trim().min(1).max(30),
     experience: z.string().trim().min(1).max(30),
-    blog: z.string().trim().max(30).optional().default('Notes'),
     contact: z.string().trim().min(1).max(30),
   }),
 });
@@ -194,20 +189,17 @@ const educationSchema = z.object({
   sortOrder: z.number().int().min(0).max(9999).default(0),
 });
 
-const blogCategorySchema = z.object({
-  name: z.string().trim().min(1).max(80),
-  description: z.string().trim().max(300).default(''),
+const adminSetupSchema = z.object({
+  email: z.string().trim().email('Please enter a valid administrator email.').max(200),
+  password: z
+    .string()
+    .min(8, 'Administrator password must be at least 8 characters.')
+    .max(128),
 });
 
-const blogPostSchema = z.object({
-  title: z.string().trim().min(1).max(200),
-  slug: z.string().trim().max(220).optional(),
-  excerpt: z.string().trim().min(1).max(500),
-  content: z.string().trim().min(1).max(40000),
-  coverImageUrl: safeUrlSchema,
-  categoryId: z.number().int().positive().nullable().optional(),
-  tags: z.array(z.string().trim().min(1).max(50)).max(15).default([]),
-  status: z.enum(['published', 'draft']).default('draft'),
+const adminLoginSchema = z.object({
+  email: z.string().trim().max(200).optional(),
+  password: z.string().min(1, 'Please enter your password or passcode.').max(128),
 });
 
 const achievementSchema = z.object({
@@ -753,24 +745,6 @@ export function createApp() {
     }
   });
 
-  app.get('/api/public/blog/:slug', async (req: Request, res: Response) => {
-    try {
-      const slug = String(req.params.slug || '').trim();
-      if (!slug) {
-        res.status(400).json({ error: 'Invalid article slug.' });
-        return;
-      }
-      const result = await getPublicBlogBySlug(slug);
-      if (!result) {
-        res.status(404).json({ error: 'Article not found.' });
-        return;
-      }
-      res.json(result);
-    } catch (error) {
-      sendZodOrServerError(res, error, 'Failed to load article.');
-    }
-  });
-
   app.get('/api/public/resume', async (req: Request, res: Response) => {
     try {
       const asset = await getResumeAsset();
@@ -840,10 +814,83 @@ export function createApp() {
     }
   });
 
-  // ==================== AUTH CHECK ====================
+  // ==================== ADMIN AUTH (PURE MONGODB) ====================
+
+  const AUTH_RATE_WINDOW_MS = 15 * 60 * 1000;
+  const AUTH_RATE_MAX_ATTEMPTS = 15;
+  const authRateMap = new Map<string, { count: number; resetAt: number }>();
+
+  function checkAuthRateLimit(req: Request, res: Response): boolean {
+    const ip =
+      (typeof req.headers['x-forwarded-for'] === 'string'
+        ? req.headers['x-forwarded-for'].split(',')[0].trim()
+        : '') ||
+      req.ip ||
+      'unknown';
+    const now = Date.now();
+    const existing = authRateMap.get(ip);
+    if (!existing || existing.resetAt <= now) {
+      authRateMap.set(ip, { count: 1, resetAt: now + AUTH_RATE_WINDOW_MS });
+      return true;
+    }
+    if (existing.count >= AUTH_RATE_MAX_ATTEMPTS) {
+      res.status(429).json({
+        error: 'Too many authentication attempts. Please wait a few minutes and try again.',
+      });
+      return false;
+    }
+    existing.count += 1;
+    return true;
+  }
+
+  app.get('/api/auth/status', async (_req: Request, res: Response) => {
+    try {
+      const status = await getAdminAuthStatus();
+      res.json(status);
+    } catch (error) {
+      sendZodOrServerError(res, error, 'Failed to check authentication status.');
+    }
+  });
+
+  app.post('/api/auth/setup', async (req: Request, res: Response) => {
+    if (!checkAuthRateLimit(req, res)) return;
+    try {
+      const parsed = adminSetupSchema.parse(req.body);
+      const result = await claimInitialAdmin(parsed.email, parsed.password);
+      res.status(201).json(result);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        res.status(400).json({ error: error.issues[0]?.message || 'Invalid setup data.' });
+        return;
+      }
+      const status = (error as { status?: number })?.status || 500;
+      const msg = error instanceof Error ? error.message : 'Unable to complete admin setup.';
+      res.status(status).json({ error: msg });
+    }
+  });
+
+  app.post('/api/auth/login', async (req: Request, res: Response) => {
+    if (!checkAuthRateLimit(req, res)) return;
+    try {
+      const parsed = adminLoginSchema.parse(req.body);
+      const result = await verifyAdminLogin({
+        email: parsed.email,
+        password: parsed.password,
+      });
+      res.json(result);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        res.status(400).json({ error: error.issues[0]?.message || 'Invalid login details.' });
+        return;
+      }
+      const status = (error as { status?: number })?.status || 500;
+      const msg = error instanceof Error ? error.message : 'Unable to sign in.';
+      res.status(status).json({ error: msg });
+    }
+  });
 
   app.get('/api/auth/me', requireAuth, (req: AuthRequest, res: Response) => {
-    res.json({ user: req.dbUser });
+    res.json({ user: req.adminUser });
   });
 
   // ==================== PRIVATE ADMIN API ====================
@@ -1051,7 +1098,7 @@ export function createApp() {
           mimeType: file.mimetype,
           sizeBytes: file.size,
           dataBase64: file.buffer.toString('base64'),
-          uploadedByUid: req.dbUser?.uid || '',
+          uploadedByUid: req.adminUser?.email || 'admin',
         });
         res.status(201).json({
           id: saved.id,
@@ -1094,7 +1141,7 @@ export function createApp() {
           mimeType: file.mimetype,
           sizeBytes: file.size,
           dataBase64: file.buffer.toString('base64'),
-          uploadedByUid: req.dbUser?.uid || '',
+          uploadedByUid: req.adminUser?.email || 'admin',
         });
         const updated = await updateProfileAdmin({
           resumeMediaId: saved.id,
@@ -1382,114 +1429,6 @@ export function createApp() {
       res.json({ deleted: true, id });
     } catch (error) {
       sendZodOrServerError(res, error, 'Failed to delete education.');
-    }
-  });
-
-  // Blog Categories CRUD
-  adminRouter.get('/blog-categories', async (_req, res) => {
-    try {
-      res.json(await listBlogCategoriesAdmin());
-    } catch (error) {
-      sendZodOrServerError(res, error, 'Failed to list blog categories.');
-    }
-  });
-
-  adminRouter.post('/blog-categories', async (req, res) => {
-    try {
-      const parsed = blogCategorySchema.parse(req.body);
-      const created = await createBlogCategoryAdmin({
-        ...parsed,
-        slug: slugify(parsed.name),
-      });
-      res.status(201).json(created);
-    } catch (error) {
-      sendZodOrServerError(res, error, 'Failed to create blog category.');
-    }
-  });
-
-  adminRouter.delete('/blog-categories/:id', async (req, res) => {
-    try {
-      const id = parseNumericId(req.params.id);
-      if (!id) {
-        res.status(400).json({ error: 'Invalid category ID.' });
-        return;
-      }
-      const deleted = await deleteBlogCategoryAdmin(id);
-      if (!deleted) {
-        res.status(404).json({ error: 'Category not found.' });
-        return;
-      }
-      res.json({ deleted: true, id });
-    } catch (error) {
-      sendZodOrServerError(res, error, 'Failed to delete category.');
-    }
-  });
-
-  // Blog Posts CRUD
-  adminRouter.get('/blog', async (_req, res) => {
-    try {
-      res.json(await listBlogPostsAdmin());
-    } catch (error) {
-      sendZodOrServerError(res, error, 'Failed to list blog posts.');
-    }
-  });
-
-  adminRouter.post('/blog', async (req, res) => {
-    try {
-      const parsed = blogPostSchema.parse(req.body);
-      const created = await createBlogPostAdmin({
-        ...parsed,
-        slug: slugify(parsed.slug || parsed.title),
-        categoryId: parsed.categoryId ?? null,
-        readingTimeMinutes: estimateReadingTime(parsed.content),
-        publishedAt: parsed.status === 'published' ? new Date() : null,
-      });
-      res.status(201).json(created);
-    } catch (error) {
-      sendZodOrServerError(res, error, 'Failed to create blog post.');
-    }
-  });
-
-  adminRouter.put('/blog/:id', async (req, res) => {
-    try {
-      const id = parseNumericId(req.params.id);
-      if (!id) {
-        res.status(400).json({ error: 'Invalid post ID.' });
-        return;
-      }
-      const parsed = blogPostSchema.parse(req.body);
-      const updated = await updateBlogPostAdmin(id, {
-        ...parsed,
-        slug: slugify(parsed.slug || parsed.title),
-        categoryId: parsed.categoryId ?? null,
-        readingTimeMinutes: estimateReadingTime(parsed.content),
-        publishedAt: parsed.status === 'published' ? new Date() : null,
-      });
-      if (!updated) {
-        res.status(404).json({ error: 'Blog post not found.' });
-        return;
-      }
-      res.json(updated);
-    } catch (error) {
-      sendZodOrServerError(res, error, 'Failed to update blog post.');
-    }
-  });
-
-  adminRouter.delete('/blog/:id', async (req, res) => {
-    try {
-      const id = parseNumericId(req.params.id);
-      if (!id) {
-        res.status(400).json({ error: 'Invalid post ID.' });
-        return;
-      }
-      const deleted = await deleteBlogPostAdmin(id);
-      if (!deleted) {
-        res.status(404).json({ error: 'Blog post not found.' });
-        return;
-      }
-      res.json({ deleted: true, id });
-    } catch (error) {
-      sendZodOrServerError(res, error, 'Failed to delete blog post.');
     }
   });
 

@@ -1,122 +1,148 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
-import type { User } from 'firebase/auth';
-import { auth, googleAuthProvider } from '../lib/firebase';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
-export interface AuthenticatedDbUser {
-  id: number;
-  uid: string;
+export type AdminAuthMode = 'env_passcode' | 'setup_required' | 'password_login';
+
+export interface AuthenticatedAdminUser {
   email: string;
-  displayName: string;
-  photoUrl: string;
-  role: 'admin' | 'viewer' | string;
+  role: 'admin';
+  mode: 'env_passcode' | 'password_login';
 }
 
 interface AuthContextValue {
-  firebaseUser: User | null;
-  dbUser: AuthenticatedDbUser | null;
+  authMode: AdminAuthMode;
+  defaultAdminEmail: string;
+  adminUser: AuthenticatedAdminUser | null;
   isAdmin: boolean;
   loading: boolean;
+  submitting: boolean;
   authError: string | null;
-  signInWithGoogle: () => Promise<void>;
-  logout: () => Promise<void>;
+  setupAdmin: (email: string, password: string) => Promise<void>;
+  loginAdmin: (password: string, email?: string) => Promise<void>;
+  logout: () => void;
   getToken: () => Promise<string>;
+  clearAuthError: () => void;
+  refreshAuthStatus: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [dbUser, setDbUser] = useState<AuthenticatedDbUser | null>(null);
+  const [authMode, setAuthMode] = useState<AdminAuthMode>('password_login');
+  const [defaultAdminEmail, setDefaultAdminEmail] = useState('harikrishnasanneboina666@gmail.com');
+  const [adminUser, setAdminUser] = useState<AuthenticatedAdminUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const syncUserProfile = useCallback(async (user: User) => {
+  // Session Bearer token is kept strictly in React memory (never persisted in localStorage/sessionStorage)
+  const tokenRef = useRef<string | null>(null);
+
+  const refreshAuthStatus = useCallback(async () => {
     try {
-      const token = await user.getIdToken();
-      const res = await fetch('/api/auth/me', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await fetch('/api/auth/status');
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error || 'Failed to verify session.');
+        throw new Error(data.error || 'Failed to check administrator status.');
       }
-      const data = await res.json();
-      setDbUser(data.user);
+      setAuthMode(data.mode || 'password_login');
+      if (data.defaultAdminEmail) {
+        setDefaultAdminEmail(data.defaultAdminEmail);
+      }
       setAuthError(null);
     } catch (err) {
-      setDbUser(null);
-      setAuthError(err instanceof Error ? err.message : 'Unable to verify account.');
+      setAuthError(
+        err instanceof Error ? err.message : 'Unable to connect to authentication service.'
+      );
+    } finally {
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    if (!auth) {
-      setFirebaseUser(null);
-      setDbUser(null);
-      setLoading(false);
-      return;
-    }
+    refreshAuthStatus();
+  }, [refreshAuthStatus]);
 
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setFirebaseUser(user);
-      if (user) {
-        await syncUserProfile(user);
-      } else {
-        setDbUser(null);
-        setAuthError(null);
-      }
-      setLoading(false);
-    });
-    return () => unsubscribe();
-  }, [syncUserProfile]);
-
-  const signInWithGoogle = useCallback(async () => {
+  const setupAdmin = useCallback(async (email: string, password: string) => {
+    setSubmitting(true);
     setAuthError(null);
-    if (!auth) {
-      setAuthError(
-        'Firebase Authentication is not configured. Add your VITE_FIREBASE_* environment variables in Vercel Project Settings and redeploy.'
-      );
-      return;
-    }
     try {
-      const result = await signInWithPopup(auth, googleAuthProvider);
-      if (result.user) {
-        await syncUserProfile(result.user);
+      const res = await fetch('/api/auth/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to set up administrator password.');
+      }
+      tokenRef.current = data.token;
+      setAdminUser(data.user);
+      setAuthMode('password_login');
+      if (data.user?.email) {
+        setDefaultAdminEmail(data.user.email);
       }
     } catch (err) {
-      const message =
-        err instanceof Error ? err.message : 'Sign-in was cancelled or failed.';
-      setAuthError(message);
+      setAuthError(err instanceof Error ? err.message : 'Failed to complete setup.');
+    } finally {
+      setSubmitting(false);
     }
-  }, [syncUserProfile]);
+  }, []);
 
-  const logout = useCallback(async () => {
-    if (auth) {
-      await signOut(auth);
+  const loginAdmin = useCallback(async (password: string, email?: string) => {
+    setSubmitting(true);
+    setAuthError(null);
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Sign-in failed. Please verify your credentials.');
+      }
+      tokenRef.current = data.token;
+      setAdminUser(data.user);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Sign-in failed.');
+    } finally {
+      setSubmitting(false);
     }
-    setDbUser(null);
+  }, []);
+
+  const logout = useCallback(() => {
+    tokenRef.current = null;
+    setAdminUser(null);
+    setAuthError(null);
+  }, []);
+
+  const clearAuthError = useCallback(() => {
     setAuthError(null);
   }, []);
 
   const getToken = useCallback(async () => {
-    if (!auth?.currentUser) {
-      throw new Error('Not authenticated.');
+    if (!tokenRef.current) {
+      throw new Error('Your administrator session has expired. Please sign in again.');
     }
-    return auth.currentUser.getIdToken();
+    return tokenRef.current;
   }, []);
 
   return (
     <AuthContext.Provider
       value={{
-        firebaseUser,
-        dbUser,
-        isAdmin: dbUser?.role === 'admin',
+        authMode,
+        defaultAdminEmail,
+        adminUser,
+        isAdmin: adminUser?.role === 'admin',
         loading,
+        submitting,
         authError,
-        signInWithGoogle,
+        setupAdmin,
+        loginAdmin,
         logout,
         getToken,
+        clearAuthError,
+        refreshAuthStatus,
       }}
     >
       {children}

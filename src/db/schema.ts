@@ -36,36 +36,32 @@ export function stripMongoFields<T extends Record<string, unknown>>(
   return rest as Omit<T, '_id' | '__v'>;
 }
 
-// ---------------- Users ----------------
+// ---------------- Admin Authentication (Pure MongoDB) ----------------
 
-export interface UserRecord {
+export interface AdminAuthRecord {
   id: number;
-  uid: string;
   email: string;
-  displayName: string;
-  photoUrl: string;
-  role: string;
+  passwordHash: string;
+  tokenSecret: string;
   createdAt: Date;
   updatedAt: Date;
 }
 
-const userSchema = new Schema<UserRecord>(
+const adminAuthSchema = new Schema<AdminAuthRecord>(
   {
     id: { type: Number, required: true, unique: true, index: true },
-    uid: { type: String, required: true, unique: true, index: true },
     email: { type: String, required: true },
-    displayName: { type: String, default: '' },
-    photoUrl: { type: String, default: '' },
-    role: { type: String, default: 'viewer' },
+    passwordHash: { type: String, required: true },
+    tokenSecret: { type: String, required: true },
     createdAt: { type: Date, default: () => new Date() },
     updatedAt: { type: Date, default: () => new Date() },
   },
   { versionKey: false }
 );
 
-export const UserModel: Model<UserRecord> =
-  (mongoose.models.User as Model<UserRecord>) ||
-  mongoose.model<UserRecord>('User', userSchema, 'users');
+export const AdminAuthModel: Model<AdminAuthRecord> =
+  (mongoose.models.AdminAuth as Model<AdminAuthRecord>) ||
+  mongoose.model<AdminAuthRecord>('AdminAuth', adminAuthSchema, 'admin_auth');
 
 // ---------------- Media Assets ----------------
 
@@ -340,72 +336,6 @@ export const EducationModel: Model<EducationRecord> =
   (mongoose.models.Education as Model<EducationRecord>) ||
   mongoose.model<EducationRecord>('Education', educationSchema, 'education');
 
-// ---------------- Blog Categories ----------------
-
-export interface BlogCategoryRecord {
-  id: number;
-  name: string;
-  slug: string;
-  description: string;
-  createdAt: Date;
-}
-
-const blogCategorySchema = new Schema<BlogCategoryRecord>(
-  {
-    id: { type: Number, required: true, unique: true, index: true },
-    name: { type: String, required: true, unique: true },
-    slug: { type: String, required: true, unique: true, index: true },
-    description: { type: String, default: '' },
-    createdAt: { type: Date, default: () => new Date() },
-  },
-  { versionKey: false }
-);
-
-export const BlogCategoryModel: Model<BlogCategoryRecord> =
-  (mongoose.models.BlogCategory as Model<BlogCategoryRecord>) ||
-  mongoose.model<BlogCategoryRecord>('BlogCategory', blogCategorySchema, 'blog_categories');
-
-// ---------------- Blog Posts ----------------
-
-export interface BlogPostRecord {
-  id: number;
-  title: string;
-  slug: string;
-  excerpt: string;
-  content: string;
-  coverImageUrl: string;
-  categoryId: number | null;
-  tags: string[];
-  readingTimeMinutes: number;
-  status: string;
-  publishedAt: Date | null;
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-const blogPostSchema = new Schema<BlogPostRecord>(
-  {
-    id: { type: Number, required: true, unique: true, index: true },
-    title: { type: String, required: true },
-    slug: { type: String, required: true, unique: true, index: true },
-    excerpt: { type: String, required: true },
-    content: { type: String, required: true },
-    coverImageUrl: { type: String, default: '' },
-    categoryId: { type: Number, default: null, index: true },
-    tags: { type: [String], default: [] },
-    readingTimeMinutes: { type: Number, default: 5 },
-    status: { type: String, default: 'draft', index: true },
-    publishedAt: { type: Date, default: null },
-    createdAt: { type: Date, default: () => new Date() },
-    updatedAt: { type: Date, default: () => new Date() },
-  },
-  { versionKey: false }
-);
-
-export const BlogPostModel: Model<BlogPostRecord> =
-  (mongoose.models.BlogPost as Model<BlogPostRecord>) ||
-  mongoose.model<BlogPostRecord>('BlogPost', blogPostSchema, 'blog_posts');
-
 // ---------------- Achievements ----------------
 
 export interface AchievementRecord {
@@ -485,7 +415,6 @@ export interface SiteSettingRecord {
     projects: string;
     about: string;
     experience: string;
-    blog: string;
     contact: string;
   };
   updatedAt: Date;
@@ -502,14 +431,13 @@ const siteSettingSchema = new Schema<SiteSettingRecord>(
     seoTitle: { type: String, default: 'Midnight Editorial — Developer Portfolio' },
     seoDescription: {
       type: String,
-      default: 'Personal developer portfolio and editorial journal.',
+      default: 'Personal developer portfolio and editorial archive.',
     },
     navLabels: {
       type: {
         projects: { type: String, default: 'Work' },
         about: { type: String, default: 'About' },
         experience: { type: String, default: 'Experience' },
-        blog: { type: String, default: 'Journal' },
         contact: { type: String, default: 'Contact' },
       },
       _id: false,
@@ -517,7 +445,6 @@ const siteSettingSchema = new Schema<SiteSettingRecord>(
         projects: 'Work',
         about: 'About',
         experience: 'Experience',
-        blog: 'Journal',
         contact: 'Contact',
       },
     },

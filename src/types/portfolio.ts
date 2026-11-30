@@ -85,31 +85,6 @@ export interface Education {
   sortOrder: number;
 }
 
-export interface BlogCategory {
-  id: number;
-  name: string;
-  slug: string;
-  description: string;
-}
-
-export interface BlogPost {
-  id: number;
-  title: string;
-  slug: string;
-  excerpt: string;
-  content: string;
-  coverImageUrl: string;
-  categoryId: number | null;
-  categoryName?: string | null;
-  categorySlug?: string | null;
-  tags: string[];
-  readingTimeMinutes: number;
-  status: 'published' | 'draft' | string;
-  publishedAt: string | Date | null;
-  createdAt?: string | Date;
-  updatedAt?: string | Date;
-}
-
 export interface Achievement {
   id: number;
   title: string;
@@ -135,7 +110,6 @@ export interface NavLabels {
   projects: string;
   about: string;
   experience: string;
-  blog: string;
   contact: string;
 }
 
@@ -160,8 +134,6 @@ export interface PublicPortfolioData {
   certifications: Certification[];
   experiences: Experience[];
   education: Education[];
-  blogCategories: BlogCategory[];
-  blogPosts: BlogPost[];
   achievements: Achievement[];
 }
 
@@ -171,16 +143,12 @@ export interface AdminOverviewData {
     publishedProjects: number;
     certifications: number;
     skills: number;
-    blogPosts: number;
-    publishedPosts: number;
-    draftPosts: number;
     messages: number;
     unreadMessages: number;
     experiences: number;
     achievements: number;
   };
   recentMessages: ContactMessage[];
-  recentPosts: BlogPost[];
 }
 
 export interface LeetCodeStats {

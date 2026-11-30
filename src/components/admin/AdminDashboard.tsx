@@ -1,20 +1,23 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Award,
   Briefcase,
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileText,
   FolderKanban,
   GraduationCap,
   Inbox,
+  KeyRound,
   LayoutDashboard,
   Lock,
   LogOut,
   Menu,
   Settings,
-  ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Trophy,
   UserCircle2,
@@ -59,12 +62,37 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onNavigatePublic,
   onPortfolioMutated,
 }) => {
-  const { firebaseUser, dbUser, isAdmin, loading, authError, signInWithGoogle, logout, getToken } =
-    useAuth();
+  const {
+    authMode,
+    defaultAdminEmail,
+    adminUser,
+    isAdmin,
+    loading,
+    submitting,
+    authError,
+    setupAdmin,
+    loginAdmin,
+    logout,
+    getToken,
+    clearAuthError,
+  } = useAuth();
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [collapsed, setCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  // Auth form local state
+  const [emailInput, setEmailInput] = useState(defaultAdminEmail);
+  const [passwordInput, setPasswordInput] = useState('');
+  const [confirmPasswordInput, setConfirmPasswordInput] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (defaultAdminEmail) {
+      setEmailInput(defaultAdminEmail);
+    }
+  }, [defaultAdminEmail]);
 
   const notify = useCallback((type: 'success' | 'error', message: string) => {
     const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -78,53 +106,220 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  const handleSetupSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLocalError(null);
+    clearAuthError();
+
+    if (passwordInput.length < 8) {
+      setLocalError('Password must be at least 8 characters long.');
+      return;
+    }
+    if (passwordInput !== confirmPasswordInput) {
+      setLocalError('Passwords do not match.');
+      return;
+    }
+
+    await setupAdmin(emailInput.trim(), passwordInput);
+    setPasswordInput('');
+    setConfirmPasswordInput('');
+  };
+
+  const handleLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLocalError(null);
+    clearAuthError();
+
+    if (!passwordInput.trim()) {
+      setLocalError(
+        authMode === 'env_passcode'
+          ? 'Please enter your administrator passcode.'
+          : 'Please enter your administrator password.'
+      );
+      return;
+    }
+
+    await loginAdmin(
+      passwordInput,
+      authMode === 'password_login' ? emailInput.trim() : undefined
+    );
+    setPasswordInput('');
+  };
+
   // Auth Loading State
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#101010] px-6">
         <div className="w-full max-w-md border border-[#343434] bg-[#191919] p-8 text-center">
           <p className="font-mono text-xs text-[var(--color-accent)]">Midnight Editorial</p>
-          <p className="mt-3 font-serif text-xl text-[#F4F0E8]">Verifying session...</p>
+          <p className="mt-3 font-serif text-xl text-[#F4F0E8]">Connecting to MongoDB...</p>
         </div>
       </div>
     );
   }
 
-  // Unauthenticated Sign-In Gate
-  if (!firebaseUser) {
+  // Unauthenticated Gate: First-Run Setup OR Passcode / Password Login
+  if (!adminUser || !isAdmin) {
+    const displayError = localError || authError;
+    const isSetup = authMode === 'setup_required';
+    const isPasscode = authMode === 'env_passcode';
+
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#101010] px-6">
-        <div className="w-full max-w-md border border-[#343434] bg-[#191919] p-10">
+      <div className="flex min-h-screen items-center justify-center bg-[#101010] px-6 py-12">
+        <div className="w-full max-w-md border border-[#343434] bg-[#191919] p-8 sm:p-10">
           <div className="flex h-11 w-11 items-center justify-center border border-[#343434] bg-[#101010]">
-            <Lock className="h-4 w-4 text-[var(--color-accent)]" />
+            {isSetup ? (
+              <ShieldCheck className="h-4 w-4 text-[var(--color-accent)]" />
+            ) : isPasscode ? (
+              <KeyRound className="h-4 w-4 text-[var(--color-accent)]" />
+            ) : (
+              <Lock className="h-4 w-4 text-[var(--color-accent)]" />
+            )}
           </div>
+
           <p className="mt-6 font-mono text-xs text-[var(--color-accent)]">
-            Private Editorial Console
-          </p>
-          <h1 className="mt-2 font-serif text-3xl font-normal text-[#F4F0E8]">
-            Administrator Sign In
-          </h1>
-          <p className="mt-3 text-sm leading-relaxed text-[#A3A3A3]">
-            Sign in with your authorized Google account to manage projects, credentials,
-            achievements, resume files, and private messages.
+            {isSetup ? 'Initial Setup · MongoDB' : 'Private Editorial Console'}
           </p>
 
-          {authError && (
+          <h1 className="mt-2 font-serif text-3xl font-normal text-[#F4F0E8]">
+            {isSetup ? 'Claim Admin Access' : 'Administrator Sign In'}
+          </h1>
+
+          <p className="mt-3 text-sm leading-relaxed text-[#A3A3A3]">
+            {isSetup
+              ? 'Create your private administrator password once to lock and protect this dashboard in MongoDB.'
+              : isPasscode
+                ? 'Enter your configured administrator passcode to manage projects, credentials, resume files, and messages.'
+                : 'Sign in with your administrator credentials stored in MongoDB to manage portfolio content.'}
+          </p>
+
+          {displayError && (
             <div
               role="alert"
-              className="mt-5 border border-red-800/70 bg-red-950/30 px-4 py-3 text-xs text-red-200"
+              className="mt-5 border border-red-800/70 bg-red-950/30 px-4 py-3 text-xs leading-relaxed text-red-200"
             >
-              {authError}
+              {displayError}
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={signInWithGoogle}
-            className="mt-7 flex h-12 w-full items-center justify-center gap-3 bg-[var(--color-accent)] text-sm font-medium text-[#101010] transition-opacity hover:opacity-90"
-          >
-            <span>Continue with Google</span>
-          </button>
+          {isSetup ? (
+            <form onSubmit={handleSetupSubmit} className="mt-6 space-y-4">
+              <div>
+                <label className="block font-mono text-[11px] uppercase tracking-wider text-[#A3A3A3]">
+                  Administrator Email
+                </label>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  className="mt-1.5 h-11 w-full border border-[#343434] bg-[#101010] px-3.5 text-sm text-[#F4F0E8] outline-none transition-colors focus:border-[var(--color-accent)]"
+                />
+              </div>
+
+              <div>
+                <label className="block font-mono text-[11px] uppercase tracking-wider text-[#A3A3A3]">
+                  New Password (min 8 chars)
+                </label>
+                <div className="relative mt-1.5">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={passwordInput}
+                    onChange={(e) => setPasswordInput(e.target.value)}
+                    placeholder="Choose a strong password"
+                    className="h-11 w-full border border-[#343434] bg-[#101010] pl-3.5 pr-11 text-sm text-[#F4F0E8] outline-none transition-colors focus:border-[var(--color-accent)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-0 top-0 flex h-11 w-10 items-center justify-center text-[#8A8A8A] hover:text-[#F4F0E8]"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-mono text-[11px] uppercase tracking-wider text-[#A3A3A3]">
+                  Confirm Password
+                </label>
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  value={confirmPasswordInput}
+                  onChange={(e) => setConfirmPasswordInput(e.target.value)}
+                  placeholder="Re-enter password"
+                  className="mt-1.5 h-11 w-full border border-[#343434] bg-[#101010] px-3.5 text-sm text-[#F4F0E8] outline-none transition-colors focus:border-[var(--color-accent)]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="mt-2 flex h-12 w-full items-center justify-center bg-[var(--color-accent)] text-sm font-medium text-[#101010] transition-opacity hover:opacity-90 disabled:opacity-50"
+              >
+                {submitting ? 'Securing Console...' : 'Set Password & Enter Console'}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleLoginSubmit} className="mt-6 space-y-4">
+              {!isPasscode && (
+                <div>
+                  <label className="block font-mono text-[11px] uppercase tracking-wider text-[#A3A3A3]">
+                    Administrator Email
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    className="mt-1.5 h-11 w-full border border-[#343434] bg-[#101010] px-3.5 text-sm text-[#F4F0E8] outline-none transition-colors focus:border-[var(--color-accent)]"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block font-mono text-[11px] uppercase tracking-wider text-[#A3A3A3]">
+                  {isPasscode ? 'Administrator Passcode' : 'Password'}
+                </label>
+                <div className="relative mt-1.5">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    autoComplete="current-password"
+                    value={passwordInput}
+                    onChange={(e) => setPasswordInput(e.target.value)}
+                    placeholder={isPasscode ? 'Enter ADMIN_PASSCODE secret' : 'Enter your password'}
+                    className="h-11 w-full border border-[#343434] bg-[#101010] pl-3.5 pr-11 text-sm text-[#F4F0E8] outline-none transition-colors focus:border-[var(--color-accent)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-0 top-0 flex h-11 w-10 items-center justify-center text-[#8A8A8A] hover:text-[#F4F0E8]"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="mt-2 flex h-12 w-full items-center justify-center bg-[var(--color-accent)] text-sm font-medium text-[#101010] transition-opacity hover:opacity-90 disabled:opacity-50"
+              >
+                {submitting ? 'Verifying...' : 'Sign In to Console'}
+              </button>
+            </form>
+          )}
 
           <button
             type="button"
@@ -133,38 +328,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           >
             Return to Public Portfolio
           </button>
-        </div>
-      </div>
-    );
-  }
-
-  // Authenticated Non-Admin Access Denied Gate
-  if (!isAdmin) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#101010] px-6">
-        <div className="w-full max-w-md border border-[#343434] bg-[#191919] p-10">
-          <ShieldAlert className="h-8 w-8 text-red-400" />
-          <h1 className="mt-5 font-serif text-2xl text-[#F4F0E8]">Administrator Access Required</h1>
-          <p className="mt-3 text-sm leading-relaxed text-[#A3A3A3]">
-            Signed in as <span className="text-[#F4F0E8]">{dbUser?.email || firebaseUser.email}</span>
-            , which does not hold administrator privileges for this portfolio.
-          </p>
-          <div className="mt-7 flex flex-col gap-3">
-            <button
-              type="button"
-              onClick={logout}
-              className="h-11 w-full bg-[var(--color-accent)] text-xs font-medium text-[#101010]"
-            >
-              Sign Out &amp; Switch Account
-            </button>
-            <button
-              type="button"
-              onClick={onNavigatePublic}
-              className="h-10 w-full border border-[#343434] text-xs text-[#A3A3A3] hover:text-[#F4F0E8]"
-            >
-              Return to Public Portfolio
-            </button>
-          </div>
         </div>
       </div>
     );
@@ -352,7 +515,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           <div className="flex items-center gap-4 shrink-0">
             <span className="hidden font-mono text-xs text-[#A3A3A3] sm:inline">
-              {dbUser?.email || firebaseUser.email}
+              {adminUser.email}
             </span>
             <button
               type="button"

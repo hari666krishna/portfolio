@@ -2,10 +2,6 @@ import { connectMongo } from './index.ts';
 import {
   AchievementModel,
   type AchievementRecord,
-  BlogCategoryModel,
-  type BlogCategoryRecord,
-  BlogPostModel,
-  type BlogPostRecord,
   CertificationModel,
   type CertificationRecord,
   ContactMessageModel,
@@ -51,11 +47,6 @@ export function isSafeUrl(url: string): boolean {
   } catch {
     return false;
   }
-}
-
-export function estimateReadingTime(markdown: string): number {
-  const words = markdown.trim().split(/\s+/).filter(Boolean).length;
-  return Math.max(1, Math.ceil(words / 220));
 }
 
 function wrapDbError(context: string, error: unknown): Error {
@@ -138,24 +129,6 @@ function sanitizeUpdatePayload<T extends Record<string, unknown>>(data: T): Part
   return copy as Partial<T>;
 }
 
-function enrichPostsWithCategory(
-  posts: BlogPostRecord[],
-  categories: BlogCategoryRecord[]
-) {
-  const categoryMap = new Map<number, BlogCategoryRecord>();
-  for (const cat of categories) {
-    categoryMap.set(cat.id, cat);
-  }
-  return posts.map((post) => {
-    const cat = post.categoryId !== null ? categoryMap.get(post.categoryId) : undefined;
-    return {
-      ...post,
-      categoryName: cat?.name ?? null,
-      categorySlug: cat?.slug ?? null,
-    };
-  });
-}
-
 export async function getPublicPortfolio() {
   try {
     await ensureSeeded();
@@ -168,8 +141,6 @@ export async function getPublicPortfolio() {
       certDocs,
       expDocs,
       eduDocs,
-      catDocs,
-      postDocs,
       achDocs,
     ] = await Promise.all([
       ProfileModel.findOne().sort({ id: 1 }).lean(),
@@ -181,15 +152,8 @@ export async function getPublicPortfolio() {
       CertificationModel.find().sort({ sortOrder: 1, createdAt: -1 }).lean(),
       ExperienceModel.find().sort({ sortOrder: 1, createdAt: -1 }).lean(),
       EducationModel.find().sort({ sortOrder: 1, createdAt: -1 }).lean(),
-      BlogCategoryModel.find().sort({ name: 1 }).lean(),
-      BlogPostModel.find({ status: 'published' })
-        .sort({ publishedAt: -1, createdAt: -1 })
-        .lean(),
       AchievementModel.find().sort({ sortOrder: 1, createdAt: -1 }).lean(),
     ]);
-
-    const cleanedCats = cleanDocs<BlogCategoryRecord>(catDocs);
-    const cleanedPosts = cleanDocs<BlogPostRecord>(postDocs);
 
     return {
       profile: cleanDoc<ProfileRecord>(profileDoc),
@@ -199,45 +163,10 @@ export async function getPublicPortfolio() {
       certifications: cleanDocs<CertificationRecord>(certDocs),
       experiences: cleanDocs<ExperienceRecord>(expDocs),
       education: cleanDocs<EducationRecord>(eduDocs),
-      blogCategories: cleanedCats,
-      blogPosts: enrichPostsWithCategory(cleanedPosts, cleanedCats),
       achievements: cleanDocs<AchievementRecord>(achDocs),
     };
   } catch (error) {
     throw wrapDbError('loading portfolio data', error);
-  }
-}
-
-export async function getPublicBlogBySlug(slug: string) {
-  try {
-    await ensureSeeded();
-    const safeSlug = String(slug).trim();
-
-    const postDoc = await BlogPostModel.findOne({
-      slug: safeSlug,
-      status: 'published',
-    }).lean();
-
-    if (!postDoc) return null;
-
-    const [catDocs, relatedDocs] = await Promise.all([
-      BlogCategoryModel.find().lean(),
-      BlogPostModel.find({ status: 'published', id: { $ne: postDoc.id } })
-        .sort({ publishedAt: -1 })
-        .limit(3)
-        .lean(),
-    ]);
-
-    const cleanedCats = cleanDocs<BlogCategoryRecord>(catDocs);
-    const [post] = enrichPostsWithCategory([cleanDoc<BlogPostRecord>(postDoc)], cleanedCats);
-    const related = enrichPostsWithCategory(
-      cleanDocs<BlogPostRecord>(relatedDocs),
-      cleanedCats
-    ).map(({ content: _omitContent, updatedAt: _omitUpdated, ...rest }) => rest);
-
-    return { post, related };
-  } catch (error) {
-    throw wrapDbError('loading article', error);
   }
 }
 
@@ -329,38 +258,22 @@ export async function getAdminOverview() {
       projPub,
       certTotal,
       skillTotal,
-      postTotal,
-      postPub,
-      postDraft,
       msgTotal,
       msgUnread,
       expTotal,
       achTotal,
       recentMessagesDocs,
-      recentPostsDocs,
-      catDocs,
     ] = await Promise.all([
       ProjectModel.countDocuments(),
       ProjectModel.countDocuments({ status: 'published' }),
       CertificationModel.countDocuments(),
       SkillModel.countDocuments(),
-      BlogPostModel.countDocuments(),
-      BlogPostModel.countDocuments({ status: 'published' }),
-      BlogPostModel.countDocuments({ status: 'draft' }),
       ContactMessageModel.countDocuments(),
       ContactMessageModel.countDocuments({ isRead: false }),
       ExperienceModel.countDocuments(),
       AchievementModel.countDocuments(),
       ContactMessageModel.find().sort({ createdAt: -1 }).limit(5).lean(),
-      BlogPostModel.find().sort({ updatedAt: -1 }).limit(5).lean(),
-      BlogCategoryModel.find().lean(),
     ]);
-
-    const cleanedCats = cleanDocs<BlogCategoryRecord>(catDocs);
-    const recentPosts = enrichPostsWithCategory(
-      cleanDocs<BlogPostRecord>(recentPostsDocs),
-      cleanedCats
-    );
 
     return {
       counts: {
@@ -368,16 +281,12 @@ export async function getAdminOverview() {
         publishedProjects: projPub,
         certifications: certTotal,
         skills: skillTotal,
-        blogPosts: postTotal,
-        publishedPosts: postPub,
-        draftPosts: postDraft,
         messages: msgTotal,
         unreadMessages: msgUnread,
         experiences: expTotal,
         achievements: achTotal,
       },
       recentMessages: cleanDocs<ContactMessageRecord>(recentMessagesDocs),
-      recentPosts,
     };
   } catch (error) {
     throw wrapDbError('loading admin overview', error);
@@ -726,112 +635,6 @@ export async function deleteEducationAdmin(id: number) {
     return deleted ? cleanDoc<EducationRecord>(deleted) : null;
   } catch (error) {
     throw wrapDbError('deleting education entry', error);
-  }
-}
-
-// Blog Categories CRUD
-export async function listBlogCategoriesAdmin() {
-  try {
-    await ensureSeeded();
-    const docs = await BlogCategoryModel.find().sort({ name: 1 }).lean();
-    return cleanDocs<BlogCategoryRecord>(docs);
-  } catch (error) {
-    throw wrapDbError('listing blog categories', error);
-  }
-}
-
-export async function createBlogCategoryAdmin(
-  data: Omit<BlogCategoryRecord, 'id' | 'createdAt'>
-) {
-  try {
-    await connectMongo();
-    const id = await getNextSequence('blog_categories');
-    const created = await BlogCategoryModel.create({
-      ...sanitizeUpdatePayload(data as Record<string, unknown>),
-      id,
-      createdAt: new Date(),
-    });
-    return cleanDoc<BlogCategoryRecord>(created.toObject());
-  } catch (error) {
-    throw wrapDbError('creating blog category', error);
-  }
-}
-
-export async function deleteBlogCategoryAdmin(id: number) {
-  try {
-    await connectMongo();
-    const numericId = Number(id);
-    const deleted = await BlogCategoryModel.findOneAndDelete({ id: numericId }).lean();
-    if (deleted) {
-      await BlogPostModel.updateMany({ categoryId: numericId }, { $set: { categoryId: null } });
-    }
-    return deleted ? cleanDoc<BlogCategoryRecord>(deleted) : null;
-  } catch (error) {
-    throw wrapDbError('deleting blog category', error);
-  }
-}
-
-// Blog Posts CRUD
-export async function listBlogPostsAdmin() {
-  try {
-    await ensureSeeded();
-    const [postDocs, catDocs] = await Promise.all([
-      BlogPostModel.find().sort({ updatedAt: -1 }).lean(),
-      BlogCategoryModel.find().lean(),
-    ]);
-    return enrichPostsWithCategory(
-      cleanDocs<BlogPostRecord>(postDocs),
-      cleanDocs<BlogCategoryRecord>(catDocs)
-    );
-  } catch (error) {
-    throw wrapDbError('listing blog posts', error);
-  }
-}
-
-export async function createBlogPostAdmin(
-  data: Omit<BlogPostRecord, 'id' | 'createdAt' | 'updatedAt'>
-) {
-  try {
-    await connectMongo();
-    const id = await getNextSequence('blog_posts');
-    const now = new Date();
-    const created = await BlogPostModel.create({
-      ...sanitizeUpdatePayload(data as Record<string, unknown>),
-      id,
-      createdAt: now,
-      updatedAt: now,
-    });
-    return cleanDoc<BlogPostRecord>(created.toObject());
-  } catch (error) {
-    throw wrapDbError('creating blog post', error);
-  }
-}
-
-export async function updateBlogPostAdmin(
-  id: number,
-  data: Partial<Omit<BlogPostRecord, 'id' | 'createdAt'>>
-) {
-  try {
-    await connectMongo();
-    const safeData = sanitizeUpdatePayload(data as Record<string, unknown>);
-    const updated = await BlogPostModel.findOneAndUpdate(
-      { id: Number(id) },
-      { $set: { ...safeData, updatedAt: new Date() } },
-      { new: true }
-    ).lean();
-    return updated ? cleanDoc<BlogPostRecord>(updated) : null;
-  } catch (error) {
-    throw wrapDbError('updating blog post', error);
-  }
-}
-
-export async function deleteBlogPostAdmin(id: number) {
-  try {
-    await connectMongo();
-    const deleted = await BlogPostModel.findOneAndDelete({ id: Number(id) }).lean();
-    return deleted ? cleanDoc<BlogPostRecord>(deleted) : null;
-  } catch (error) {
-    throw wrapDbError('deleting blog post', error);
   }
 }
 
