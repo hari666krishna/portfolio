@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <rect width="64" height="64" rx="10" fill="#101010" />
+  <rect x="3.5" y="3.5" width="57" height="57" rx="7" stroke="#B39A65" stroke-opacity="0.75" stroke-width="1.5" />
+
+  <!-- Editorial H monogram in warm ivory -->
+  <path
+    d="M12.5 18H19.5M12.5 46H19.5M24.5 18H31.5M24.5 46H31.5"
+    stroke="#F4F0E8"
+    stroke-width="2"
+    stroke-linecap="square"
+  />
+  <path
+    d="M16 18.5V45.5M28 18.5V45.5M16 32H28"
+    stroke="#F4F0E8"
+    stroke-width="3.2"
+    stroke-linecap="square"
+  />
+
+  <!-- Editorial K monogram in warm ivory -->
+  <path
+    d="M34.5 18H41.5M34.5 46H41.5"
+    stroke="#F4F0E8"
+    stroke-width="2"
+    stroke-linecap="square"
+  />
+  <path
+    d="M38 18.5V45.5M49 18.5L38.6 31.6L50 45.5"
+    stroke="#F4F0E8"
+    stroke-width="3.2"
+    stroke-linecap="square"
+    stroke-linejoin="miter"
+  />
+
+  <!-- Muted gold editorial accent mark -->
+  <circle cx="53.5" cy="44.5" r="2.4" fill="#B39A65" />
+</svg>
