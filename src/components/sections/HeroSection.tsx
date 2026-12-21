@@ -11,7 +11,6 @@ interface HeroSectionProps {
   settings: SiteSettings;
   onExploreProjects: () => void;
   onContact: () => void;
-  onOpenResume: () => void;
   projectCount: number;
   experienceYears: string;
   skillCount: number;
@@ -22,7 +21,6 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   settings,
   onExploreProjects,
   onContact,
-  onOpenResume,
   projectCount,
   experienceYears,
   skillCount,
@@ -63,6 +61,11 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   }, [typedText, isDeleting, roleIndex]);
 
   const hasAvatar = Boolean(profile.avatarUrl?.trim());
+  const resumeDownloadUrl = profile.resumeMediaId
+    ? `/api/public/resume?download=1&v=${profile.resumeMediaId}`
+    : '/assets/resume.pdf';
+  const resumeFilename =
+    profile.resumeFilename || 'Sanneboina_Hari_Krishna_Resume.pdf';
 
   return (
     <section
@@ -141,14 +144,14 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
                   </button>
                 </MagneticButton>
 
-                <button
-                  type="button"
-                  onClick={onOpenResume}
+                <a
+                  href={resumeDownloadUrl}
+                  download={resumeFilename}
                   className="inline-flex h-12 w-full items-center justify-center gap-2 px-3 text-sm text-[#A3A3A3] transition-colors hover:text-[var(--color-accent)] whitespace-nowrap sm:w-auto"
                 >
                   <FileText className="h-4 w-4" />
                   <span>Download Resume</span>
-                </button>
+                </a>
               </motion.div>
 
               {/* Direct Social Logos Row */}

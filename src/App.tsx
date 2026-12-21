@@ -221,7 +221,6 @@ function PortfolioApp() {
           settings={data.settings}
           onExploreProjects={() => handleNavigateHome('projects')}
           onContact={() => handleNavigateHome('contact')}
-          onOpenResume={() => setResumeOpen(true)}
           projectCount={data.projects.length}
           experienceYears={data.education[0]?.gpa || '7.74 CGPA'}
           skillCount={data.skills.length}

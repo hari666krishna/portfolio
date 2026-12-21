@@ -92,7 +92,7 @@ export const AdminResumeModule: React.FC<AdminModuleProps> = ({
             href={
               profile.resumeMediaId
                 ? `/api/public/resume?download=1&v=${previewKey}`
-                : '/assets/aistudio/Hari_Resume_6fcca6f7.pdf'
+                : '/assets/resume.pdf'
             }
             download={profile.resumeFilename || 'Sanneboina_Hari_Krishna_Resume.pdf'}
             className="inline-flex h-10 items-center gap-2 border border-[#343434] px-4 text-xs font-medium text-[#F4F0E8] hover:border-[var(--color-accent)]"
@@ -109,13 +109,13 @@ export const AdminResumeModule: React.FC<AdminModuleProps> = ({
           url={
             profile.resumeMediaId
               ? `/api/public/resume?v=${previewKey}`
-              : '/assets/aistudio/Hari_Resume_6fcca6f7.pdf'
+              : '/assets/resume.pdf'
           }
-          fallbackUrl="/assets/aistudio/Hari_Resume_6fcca6f7.pdf"
+          fallbackUrl="/assets/resume.pdf"
           downloadUrl={
             profile.resumeMediaId
               ? `/api/public/resume?download=1&v=${previewKey}`
-              : '/assets/aistudio/Hari_Resume_6fcca6f7.pdf'
+              : '/assets/resume.pdf'
           }
           filename={profile.resumeFilename || 'Sanneboina_Hari_Krishna_Resume.pdf'}
           maxHeightClass="max-h-[72vh]"

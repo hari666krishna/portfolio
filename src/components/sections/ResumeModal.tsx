@@ -10,7 +10,7 @@ interface ResumeModalProps {
   resumeMediaId: number | null;
 }
 
-const DEFAULT_RESUME_URL = '/assets/aistudio/Hari_Resume_6fcca6f7.pdf';
+const DEFAULT_RESUME_URL = '/assets/resume.pdf';
 
 export const ResumeModal: React.FC<ResumeModalProps> = ({
   open,

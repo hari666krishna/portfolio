@@ -1,6 +1,0 @@
-{
-  "name": "Midnight Editorial",
-  "description": "Personal developer portfolio and private editorial content management system crafted in charcoal, warm ivory, and muted gold.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}

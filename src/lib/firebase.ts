@@ -3,15 +3,6 @@ import type { FirebaseOptions } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import type { Auth } from 'firebase/auth';
 
-// Load AI Studio's firebase-applet-config.json when present without failing Vite builds
-// when the file is excluded from Git / Vercel deployments.
-const localConfigModules = import.meta.glob('../../firebase-applet-config.json', {
-  eager: true,
-  import: 'default',
-}) as Record<string, Partial<FirebaseOptions>>;
-
-const fileConfig = Object.values(localConfigModules)[0];
-
 const envConfig: Partial<FirebaseOptions> = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
@@ -21,9 +12,7 @@ const envConfig: Partial<FirebaseOptions> = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
-const resolvedConfig: Partial<FirebaseOptions> = fileConfig?.apiKey
-  ? fileConfig
-  : envConfig;
+const resolvedConfig = envConfig;
 
 export const isFirebaseConfigured = Boolean(
   resolvedConfig.apiKey && resolvedConfig.projectId

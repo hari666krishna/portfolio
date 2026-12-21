@@ -25,8 +25,7 @@ async function ensureResumeAttachedToProfile(): Promise<void> {
     process.cwd(),
     'public',
     'assets',
-    'aistudio',
-    'Hari_Resume_6fcca6f7.pdf'
+    'resume.pdf'
   );
   if (!fs.existsSync(pdfPath)) return;
 

@@ -15,7 +15,7 @@ interface PdfCanvasViewerProps {
 
 export const PdfCanvasViewer: React.FC<PdfCanvasViewerProps> = ({
   url,
-  fallbackUrl = '/assets/aistudio/Hari_Resume_6fcca6f7.pdf',
+  fallbackUrl = '/assets/resume.pdf',
   downloadUrl,
   filename = 'Sanneboina_Hari_Krishna_Resume.pdf',
   maxHeightClass = '',

@@ -1,7 +1,7 @@
 {
   "functions": {
     "api/index.ts": {
-      "includeFiles": "public/assets/aistudio/**"
+      "includeFiles": "public/assets/resume.pdf"
     }
   },
   "rewrites": [

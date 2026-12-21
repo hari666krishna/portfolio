@@ -751,8 +751,8 @@ export function createApp() {
       const isDownload = req.query.download === '1';
       if (!asset) {
         const candidatePaths = [
-          path.resolve(__dirname, 'public', 'assets', 'aistudio', 'Hari_Resume_6fcca6f7.pdf'),
-          path.resolve(process.cwd(), 'public', 'assets', 'aistudio', 'Hari_Resume_6fcca6f7.pdf'),
+          path.resolve(__dirname, 'public', 'assets', 'resume.pdf'),
+          path.resolve(process.cwd(), 'public', 'assets', 'resume.pdf'),
         ];
         const defaultResumePath = candidatePaths.find((p) => fs.existsSync(p));
         if (!defaultResumePath) {
